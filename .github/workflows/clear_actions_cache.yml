@@ -11,6 +11,7 @@ jobs:
   clear_actions_cache:
     name: clear_actions_cache
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Echo current date and time
         id: datetime

@@ -30,6 +30,7 @@ jobs:
   validate:
     name: Validates inputs
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -123,6 +124,7 @@ jobs:
       contents: write
    
     runs-on: windows-latest
+    timeout-minutes: 30
     
     steps:
       - name: Checkout
@@ -184,6 +186,7 @@ jobs:
   create_release:
     name: create_release
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: build
     permissions:
       id-token: write
