@@ -75,7 +75,8 @@
       "groupName": "NuGet dependencies",
       "minimumReleaseAge": "10 days",
       "automerge": true,
-      "platformAutomerge": false
+      "platformAutomerge": false,
+      "rebaseWhen": "behind-base-branch"
     },
     {
       "matchManagers": [
@@ -90,7 +91,8 @@
       ],
       "groupName": "GitHub Actions",
       "automerge": true,
-      "platformAutomerge": false
+      "platformAutomerge": false,
+      "rebaseWhen": "behind-base-branch"
     },
     {
       "matchUpdateTypes": [
@@ -98,7 +100,8 @@
         "pinDigest"
       ],
       "automerge": true,
-      "platformAutomerge": false
+      "platformAutomerge": false,
+      "rebaseWhen": "behind-base-branch"
     },
     {
       "matchCategories": [
@@ -115,5 +118,6 @@
     }
   ],
   "platformAutomerge": false,
-  "automergeStrategy": "squash"
+  "automergeStrategy": "squash",
+  "rebaseWhen": "conflicted"
 }
