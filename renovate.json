@@ -65,6 +65,42 @@
       "internalChecksFilter": "none"
     },
     {
+      "matchManagers": [
+        "nuget"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "NuGet dependencies",
+      "minimumReleaseAge": "10 days",
+      "automerge": true,
+      "platformAutomerge": false
+    },
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest"
+      ],
+      "groupName": "GitHub Actions",
+      "automerge": true,
+      "platformAutomerge": false
+    },
+    {
+      "matchUpdateTypes": [
+        "pin",
+        "pinDigest"
+      ],
+      "automerge": true,
+      "platformAutomerge": false
+    },
+    {
       "matchCategories": [
         "security"
       ],
@@ -77,5 +113,7 @@
       "dependencyDashboardApproval": false,
       "minimumReleaseAge": null
     }
-  ]
+  ],
+  "platformAutomerge": false,
+  "automergeStrategy": "merge-commit"
 }
