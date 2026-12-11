@@ -37,9 +37,11 @@ jobs:
       #validates that the draft is a valid boolean
       - name: Validate draft
         id: validate_draft
+        env:
+          DRAFT: ${{ inputs.draft }}
         run: |
-          if [[ ! ${{ inputs.draft }} =~ ^(true|false)$ ]]; then
-            echo "Invalid draft: ${{ inputs.draft }}"
+          if [[ ! "$DRAFT" =~ ^(true|false)$ ]]; then
+            echo "Invalid draft: $DRAFT" >&2
             exit 1
           fi
 
@@ -52,23 +54,30 @@ jobs:
         run: |
           version=$(jq -r '.Version' plugin.json)
           echo "version is $version"
-          echo "version=$version" >> $GITHUB_OUTPUT
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid version: $version" >&2
+            exit 1
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
       
       #validates that the version is a valid semver
       - name: Validate version
         id: validate_version
+        env:
+          VERSION: ${{ steps.get_version.outputs.version }}
         run: |
-          if [[ ! ${{ steps.get_version.outputs.version }} =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid version: ${{ steps.get_version.outputs.version }}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid version: $VERSION" >&2
             exit 1
           fi
 
       - name: Ensure release doesn't exist
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.get_version.outputs.version }}
         run: |
           repo="${GITHUB_REPOSITORY}"
-          version="${{ steps.get_version.outputs.version }}"
+          version="$VERSION"
           
           echo "Checking if release $version already exists..."
           
@@ -91,8 +100,9 @@ jobs:
       - name: Ensure release branch doesn't exist
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.get_version.outputs.version }}
         run: |
-          version="${{ steps.get_version.outputs.version }}"
+          version="$VERSION"
           branch_name="release/v${version}"
           
           echo "Checking if branch $branch_name already exists..."
@@ -101,13 +111,13 @@ jobs:
           git fetch origin --prune
           
           # Check if branch exists locally
-          if git show-ref --verify --quiet refs/heads/${branch_name}; then
+          if git show-ref --verify --quiet "refs/heads/${branch_name}"; then
             echo "Error: Branch $branch_name already exists locally!"
             exit 1
           fi
           
           # Check if branch exists remotely
-          if git show-ref --verify --quiet refs/remotes/origin/${branch_name}; then
+          if git show-ref --verify --quiet "refs/remotes/origin/${branch_name}"; then
             echo "Error: Branch $branch_name already exists on remote repository!"
             exit 1
           fi
@@ -134,12 +144,16 @@ jobs:
         id: get_version
         shell: pwsh
         run: |
-          $jsonContent=Get-Content -Path plugin.json -Raw
+          $jsonContent = Get-Content -Path plugin.json -Raw
           $jsonObject = $jsonContent | ConvertFrom-Json
           $version = $jsonObject.Version
-          echo "Version: $version"
-          echo "version=$version" >> $env:GITHUB_OUTPUT
-          echo "version=$version" >> $env:GITHUB_ENV
+          Write-Host "Version: $version"
+          if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+            Write-Error "Invalid version: $version"
+            exit 1
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$version"
+          Add-Content -Path $env:GITHUB_ENV -Value "version=$version"
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
@@ -173,8 +187,10 @@ jobs:
           Copy-Item -Path "bin\${{matrix.platform}}\Release\${{ env.DOTNET_FRAMEWORK }}\*" -Destination "$pluginDir\" -Recurse
           
       - name: Compress artifact
+        env:
+          VERSION: ${{ steps.get_version.outputs.version }}
         run: |
-          Compress-Archive -Path "temp_${{matrix.platform}}\${{ env.PLUGIN_NAME }}" -DestinationPath "${{ env.PLUGIN_NAME }}-${{ steps.get_version.outputs.version }}-${{matrix.platform}}.zip"
+          Compress-Archive -Path "temp_${{matrix.platform}}\${{ env.PLUGIN_NAME }}" -DestinationPath "${{ env.PLUGIN_NAME }}-$env:VERSION-${{matrix.platform}}.zip"
           
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -189,7 +205,6 @@ jobs:
     timeout-minutes: 10
     needs: build
     permissions:
-      id-token: write
       contents: write
     steps:
 
@@ -207,14 +222,20 @@ jobs:
       run: |
         version=$(jq -r '.Version' plugin.json)
         echo "version is $version"
-        echo "version=$version" >> $GITHUB_OUTPUT
+        if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "Invalid version: $version" >&2
+          exit 1
+        fi
+        printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
     
     #validates that the version is a valid semver
     - name: Validate version
       id: validate_version
+      env:
+        VERSION: ${{ steps.get_version.outputs.version }}
       run: |
-        if [[ ! ${{ steps.get_version.outputs.version }} =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-          echo "Invalid version: ${{ steps.get_version.outputs.version }}"
+        if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "Invalid version: $VERSION" >&2
           exit 1
         fi
 
@@ -230,27 +251,33 @@ jobs:
       working-directory: bin/
     
     - name: Create release branch
+      env:
+        VERSION: ${{ steps.get_version.outputs.version }}
       run: |
         git config user.name "GitHub Actions"
         git config user.email "actions@github.com"
-        git checkout -b "release/v${{ steps.get_version.outputs.version }}"
-        git push origin "release/v${{ steps.get_version.outputs.version }}"
+        git checkout -b "release/v$VERSION"
+        git push origin "release/v$VERSION"
 
     - name: Create DRAFT release through github cli and upload assets
       env: 
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        VERSION: ${{ steps.get_version.outputs.version }}
+        PLUGIN_NAME: ${{ env.PLUGIN_NAME }}
       if: ${{ inputs.draft == 'true' }}
       run: |        
-        gh release create ${{ steps.get_version.outputs.version }} --title ${{ steps.get_version.outputs.version }} --generate-notes \
-          'bin/${{ env.PLUGIN_NAME }}-${{ steps.get_version.outputs.version }}-x64/${{ env.PLUGIN_NAME }}-${{ steps.get_version.outputs.version }}-x64.zip' \
-          'bin/${{ env.PLUGIN_NAME }}-${{ steps.get_version.outputs.version }}-ARM64/${{ env.PLUGIN_NAME }}-${{ steps.get_version.outputs.version }}-ARM64.zip' \
+        gh release create "$VERSION" --title "$VERSION" --generate-notes \
+          "bin/$PLUGIN_NAME-$VERSION-x64/$PLUGIN_NAME-$VERSION-x64.zip" \
+          "bin/$PLUGIN_NAME-$VERSION-ARM64/$PLUGIN_NAME-$VERSION-ARM64.zip" \
           --draft
     
     - name: Create PUBLISHED release through github cli and upload assets
       env: 
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        VERSION: ${{ steps.get_version.outputs.version }}
+        PLUGIN_NAME: ${{ env.PLUGIN_NAME }}
       if: ${{ inputs.draft == 'false' }}
       run: |        
-        gh release create ${{ steps.get_version.outputs.version }} --title ${{ steps.get_version.outputs.version }} --generate-notes \
-          'bin/${{ env.PLUGIN_NAME }}-${{ steps.get_version.outputs.version }}-x64/${{ env.PLUGIN_NAME }}-${{ steps.get_version.outputs.version }}-x64.zip' \
-          'bin/${{ env.PLUGIN_NAME }}-${{ steps.get_version.outputs.version }}-ARM64/${{ env.PLUGIN_NAME }}-${{ steps.get_version.outputs.version }}-ARM64.zip'
+        gh release create "$VERSION" --title "$VERSION" --generate-notes \
+          "bin/$PLUGIN_NAME-$VERSION-x64/$PLUGIN_NAME-$VERSION-x64.zip" \
+          "bin/$PLUGIN_NAME-$VERSION-ARM64/$PLUGIN_NAME-$VERSION-ARM64.zip"
